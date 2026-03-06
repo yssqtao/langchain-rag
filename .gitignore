@@ -12,3 +12,8 @@ __pycache__/
 
 # Ignore log files
 *.log
+
+# IDE and tool directories
+.claude/
+.idea/
+.omc/

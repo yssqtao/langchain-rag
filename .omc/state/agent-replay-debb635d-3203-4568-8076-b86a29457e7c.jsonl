@@ -1,5 +1,0 @@
-{"t":0,"agent":"system","event":"skill_invoked","skill_name":"oh-my-claudecode:hud"}
-{"t":0,"agent":"system","event":"skill_invoked","skill_name":"oh-my-claudecode:mcp-setup"}
-{"t":0,"agent":"a73989a","agent_type":"claude-code-guide","event":"agent_start","parent_mode":"none"}
-{"t":0,"agent":"a73989a","agent_type":"claude-code-guide","event":"agent_stop","success":true,"duration_ms":303655}
-{"t":0,"agent":"a066ada","agent_type":"unknown","event":"agent_stop","success":true}
