@@ -39,3 +39,11 @@ FSCHAT_OPENAI_API = {
     "host": DEFAULT_BIND_HOST,
     "port": 20000,
 }
+
+
+# ==============================
+# FastChat 模式开关
+# ==============================
+# True: 启动完整 FastChat 架构（Controller + Model Worker + OpenAI API），适合本地模型部署
+# False: 仅启动 API Server，直接调用在线 API，启动更快
+USE_FASTCHAT = False

@@ -2,15 +2,13 @@ import datetime
 import sys
 import os
 import asyncio
-# 启动FastChat的Controller
-from fastchat.serve.controller import app, Controller
+import logging
 import uvicorn
 from typing import List, Dict
-from fastchat.serve.controller import logger
 from configs.basic_config import LOG_FORMAT, LOG_PATH
 from configs.model_config import LLM_MODELS
 from configs.server_config import (FSCHAT_MODEL_WORKERS, FSCHAT_CONTROLLER, FSCHAT_OPENAI_API, HTTPX_DEFAULT_TIMEOUT,
-                                   API_SERVER, DEFAULT_BIND_HOST)
+                                   API_SERVER, DEFAULT_BIND_HOST, USE_FASTCHAT)
 
 # 构建多进程
 import multiprocessing as mp
@@ -18,16 +16,13 @@ from multiprocessing import Process
 import argparse
 
 # 获取大模型实例配置
-from server.utils import get_model_worker_config, fschat_controller_address, fschat_model_worker_address, \
-    fschat_openai_api_address
-
 from fastapi import FastAPI
-from server.api_router import create_app
+from server.utils import get_model_worker_config, fschat_controller_address, fschat_model_worker_address
 
-from fastapi import FastAPI
+logger = logging.getLogger(__name__)
 
 
-def parse_args() -> argparse.ArgumentParser:
+def parse_args():
     parser = argparse.ArgumentParser()
 
     parser.add_argument(
@@ -55,6 +50,20 @@ def parse_args() -> argparse.ArgumentParser:
         type=str,
         help="specify controller address the worker is registered to. default is FSCHAT_CONTROLLER",
         dest="controller_address",
+    )
+
+    # 新增：FastChat 模式开关（命令行参数可覆盖配置文件）
+    parser.add_argument(
+        "--fastchat",
+        action="store_true",
+        help="启用 FastChat 完整架构（Controller + Model Worker）。默认仅启动 API Server。",
+        dest="use_fastchat",
+    )
+    parser.add_argument(
+        "--no-fastchat",
+        action="store_true",
+        help="禁用 FastChat，仅启动 API Server（直接调用在线 API）。",
+        dest="no_fastchat",
     )
 
     args = parser.parse_args()
@@ -393,16 +402,34 @@ def start_main_server():
     signal.signal(signal.SIGINT, handler("SIGINT"))  # 等价于Ctrl+C ，INT=Interrupt
     signal.signal(signal.SIGTERM, handler("SIGTERM")) # 等价于kill或者关机
 
-    # https://docs.python.org/zh-cn/3/library/multiprocessing.html#contexts-and-start-methods
-    mp.set_start_method("spawn") # 确保子进程的创建是安全的
-    manager = mp.Manager() # 进程之间是资源是独立的，通过manager来跨进程访问
-
-    # https://docs.python.org/zh-cn/3/library/multiprocessing.html#pipes-and-queues
-    queue = manager.Queue() # 也可以通过mp.Queue创建，但是不如manager创建灵活
     args, parser = parse_args()
 
-    logger.info(f"正在启动服务：")
-    logger.info(f"如需查看 服务日志 日志，请前往 {LOG_PATH}")
+    # 判断是否启用 FastChat 模式（命令行参数优先于配置文件）
+    use_fastchat_mode = USE_FASTCHAT
+    if args.use_fastchat:
+        use_fastchat_mode = True
+    elif args.no_fastchat:
+        use_fastchat_mode = False
+
+    if use_fastchat_mode:
+        logger.info(f"正在启动服务（FastChat 模式）：")
+    else:
+        logger.info(f"正在启动服务（轻量模式，仅 API Server）：")
+
+    logger.info(f"如需查看服务日志，请前往 {LOG_PATH}")
+
+    if not use_fastchat_mode:
+        logger.info("轻量模式：直接启动 API Server（不加载 FastChat / Worker）")
+        run_api_server()
+        return
+
+    # https://docs.python.org/zh-cn/3/library/multiprocessing.html#contexts-and-start-methods
+    if mp.get_start_method(allow_none=True) is None:
+        mp.set_start_method("spawn")  # 确保子进程的创建是安全的
+
+    manager = mp.Manager()
+    queue = manager.Queue()
+    new_event = manager.Event
 
     log_level = "INFO"
 
@@ -419,70 +446,69 @@ def start_main_server():
     3.Controller 确认就绪后，wait() 不再阻塞，主进程继续执行。
     4.然后，主进程才开始启动 Model Worker 和其他服务。
     """
-    controller_started = manager.Event()
+    controller_started = new_event()
+    model_worker_started = []  # 用于等待 Model Worker 就绪
 
-    process = Process(
-        target=run_controller,
-        name=f"controller",
-        kwargs=dict(log_level=log_level, started_event=controller_started),
-        daemon=True, # 守护进程，当主进程结束时，子进程会自动终止，适合多任务、日志处理等
-    )
+    # ==================== FastChat 组件（仅在 FastChat 模式下启动） ====================
+    if use_fastchat_mode:
+        # 启动 Controller
+        process = Process(
+            target=run_controller,
+            name=f"controller",
+            kwargs=dict(log_level=log_level, started_event=controller_started),
+            daemon=True,
+        )
+        processes["controller"] = process
 
-    processes["controller"] = process
+        # 启动 OpenAI API 网关
+        process = Process(
+            target=run_openai_api,
+            name=f"openai_api",
+            daemon=True,
+        )
+        processes["openai_api"] = process
 
-    # 注意这里创建openai_api 没有创建Event对象，仅是满足fastchat架构
-    # 当格式为openai api格式的时候，可以使用
-    # 但是当前项目的模型都是本地，比如localhost，不会使用这一层
-    process = Process(
-        target=run_openai_api,
-        name=f"openai_api",
-        daemon=True,
-    )
-    processes["openai_api"] = process
+        # 启动本地模型 Worker
+        for model_name in args.model_name:
+            config = get_model_worker_config(model_name)
+            if not config.get("online_api"):
+                e = new_event()
+                model_worker_started.append(e)
+                process = Process(
+                    target=run_model_worker,
+                    name=f"model_worker - {model_name}",
+                    kwargs=dict(model_name=model_name,
+                                controller_address=args.controller_address,
+                                log_level=log_level,
+                                q=queue,
+                                started_event=e),
+                    daemon=True,
+                )
+                processes["model_worker"][model_name] = process
 
-    # 开始启动模型引擎
-    model_worker_started = []
-    for model_name in args.model_name:
-        # 启动本地模型，
-        config = get_model_worker_config(model_name)
-        if not config.get("online_api"):
-            e = manager.Event()
-            model_worker_started.append(e)
-            process = Process(
-                target=run_model_worker,
-                name=f"model_worker - {model_name}",
-                kwargs=dict(model_name=model_name,
-                            controller_address=args.controller_address,
-                            log_level=log_level,
-                            q=queue,
-                            started_event=e),
-                daemon=True,
-            )
-            processes["model_worker"][model_name] = process
-
-    # 启动在线API模型
-    for model_name in args.model_name:
-        config = get_model_worker_config(model_name)
-        if (config.get("online_api")
-                and config.get("worker_class")
-                and model_name in FSCHAT_MODEL_WORKERS):
-            e = manager.Event()
-            model_worker_started.append(e)
-            process = Process(
-                target=run_model_worker,
-                name=f"api_worker - {model_name}",
-                kwargs=dict(model_name=model_name,
-                            controller_address=args.controller_address,
-                            log_level=log_level,
-                            q=queue,
-                            started_event=e),
-                daemon=True,
-            )
-            processes["online_api"][model_name] = process
+        # 启动在线 API 模型 Worker
+        for model_name in args.model_name:
+            config = get_model_worker_config(model_name)
+            if (config.get("online_api")
+                    and config.get("worker_class")
+                    and model_name in FSCHAT_MODEL_WORKERS):
+                e = new_event()
+                model_worker_started.append(e)
+                process = Process(
+                    target=run_model_worker,
+                    name=f"api_worker - {model_name}",
+                    kwargs=dict(model_name=model_name,
+                                controller_address=args.controller_address,
+                                log_level=log_level,
+                                q=queue,
+                                started_event=e),
+                    daemon=True,
+                )
+                processes["online_api"][model_name] = process
 
 
     # 真正使用的api server层，用于适配本地部署的模型或者在线模型
-    api_started = manager.Event()
+    api_started = new_event()
 
     process = Process(
         target=run_api_server,
@@ -500,74 +526,47 @@ def start_main_server():
         parser.print_help()
     else:
         try:
-            # 保证任务收到SIGINT后，能够正常退出
-            # 主进程阻塞，等待controller启动完成并设置set信号
-            if p := processes.get("controller"):
-                p.start()
-                p.name = f"{p.name} ({p.pid})"
-                controller_started.wait()  
+            # ==================== FastChat 模式启动流程 ====================
+            if use_fastchat_mode:
+                # 等待 Controller 启动
+                if p := processes.get("controller"):
+                    p.start()
+                    p.name = f"{p.name} ({p.pid})"
+                    controller_started.wait()
 
-            # 独立启动
-            if p := processes.get("openai_api"):
-                p.start()
-                p.name = f"{p.name} ({p.pid})"
+                # 启动 OpenAI API
+                if p := processes.get("openai_api"):
+                    p.start()
+                    p.name = f"{p.name} ({p.pid})"
 
-            for n, p in processes.get("model_worker", {}).items():
-                p.start()
-                p.name = f"{p.name} ({p.pid})"
+                # 启动 Model Worker
+                for n, p in processes.get("model_worker", {}).items():
+                    p.start()
+                    p.name = f"{p.name} ({p.pid})"
 
-            for n, p in processes.get("online_api", []).items():
-                p.start()
-                p.name = f"{p.name} ({p.pid})"
+                for n, p in processes.get("online_api", {}).items():
+                    p.start()
+                    p.name = f"{p.name} ({p.pid})"
 
-            # 启动所有的model worker，主进程阻塞，等待其启动完成
-            # model worker 中包含的是在线和本地模型，openai_api和这里没关系
-            for e in model_worker_started:
-                e.wait()
+                # 等待所有 Model Worker 就绪
+                for e in model_worker_started:
+                    e.wait()
 
-            # 启动 api server，主进程也会阻塞
+            # ==================== 启动 API Server（始终启动） ====================
             if p := processes.get("api"):
                 p.start()
                 p.name = f"{p.name} ({p.pid})"
                 api_started.wait()
 
-            while True:
-                cmd = queue.get()
-                e = manager.Event()
-                if isinstance(cmd, list):
-                    model_name, cmd, new_model_name = cmd
-                    if cmd == "start":  # 运行新模型
-                        logger.info(f"准备启动新模型进程：{new_model_name}")
-                        process = Process(
-                            target=run_model_worker,
-                            name=f"model_worker - {new_model_name}",
-                            kwargs=dict(model_name=new_model_name,
-                                        controller_address=args.controller_address,
-                                        log_level=log_level,
-                                        q=queue,
-                                        started_event=e),
-                            daemon=True,
-                        )
-                        process.start()
-                        process.name = f"{process.name} ({process.pid})"
-                        processes["model_worker"][new_model_name] = process
-                        e.wait()
-                        logger.info(f"成功启动新模型进程：{new_model_name}")
-                    elif cmd == "stop":
-                        if process := processes["model_worker"].get(model_name):
-                            time.sleep(1)
-                            process.terminate()
-                            process.join()
-                            logger.info(f"停止模型进程：{model_name}")
-                        else:
-                            logger.error(f"未找到模型进程：{model_name}")
-                    elif cmd == "replace":
-                        if process := processes["model_worker"].pop(model_name, None):
-                            logger.info(f"停止模型进程：{model_name}")
-                            start_time = datetime.now()
-                            time.sleep(1)
-                            process.terminate()
-                            process.join()
+            # ==================== 进程管理循环（仅 FastChat 模式需要） ====================
+            if use_fastchat_mode:
+                while True:
+                    cmd = queue.get()
+                    e = new_event()
+                    if isinstance(cmd, list):
+                        model_name, cmd, new_model_name = cmd
+                        if cmd == "start":  # 运行新模型
+                            logger.info(f"准备启动新模型进程：{new_model_name}")
                             process = Process(
                                 target=run_model_worker,
                                 name=f"model_worker - {new_model_name}",
@@ -582,11 +581,45 @@ def start_main_server():
                             process.name = f"{process.name} ({process.pid})"
                             processes["model_worker"][new_model_name] = process
                             e.wait()
-                            timing = datetime.now() - start_time
-                            logger.info(f"成功启动新模型进程：{new_model_name}。用时：{timing}。")
-                        else:
-                            logger.error(f"未找到模型进程：{model_name}")
-
+                            logger.info(f"成功启动新模型进程：{new_model_name}")
+                        elif cmd == "stop":
+                            if process := processes["model_worker"].get(model_name):
+                                time.sleep(1)
+                                process.terminate()
+                                process.join()
+                                logger.info(f"停止模型进程：{model_name}")
+                            else:
+                                logger.error(f"未找到模型进程：{model_name}")
+                        elif cmd == "replace":
+                            if process := processes["model_worker"].pop(model_name, None):
+                                logger.info(f"停止模型进程：{model_name}")
+                                start_time = datetime.now()
+                                time.sleep(1)
+                                process.terminate()
+                                process.join()
+                                process = Process(
+                                    target=run_model_worker,
+                                    name=f"model_worker - {new_model_name}",
+                                    kwargs=dict(model_name=new_model_name,
+                                                controller_address=args.controller_address,
+                                                log_level=log_level,
+                                                q=queue,
+                                                started_event=e),
+                                    daemon=True,
+                                )
+                                process.start()
+                                process.name = f"{process.name} ({process.pid})"
+                                processes["model_worker"][new_model_name] = process
+                                e.wait()
+                                timing = datetime.now() - start_time
+                                logger.info(f"成功启动新模型进程：{new_model_name}。用时：{timing}。")
+                            else:
+                                logger.error(f"未找到模型进程：{model_name}")
+            else:
+                # 轻量模式：API Server 启动后保持运行
+                logger.info("轻量模式运行中，按 Ctrl+C 停止服务...")
+                if p := processes.get("api"):
+                    p.join()
 
         except Exception as e:
             logger.error(e)
