@@ -1,0 +1,7 @@
+{
+  "tool_name": "Agent",
+  "tool_input_preview": "{\"description\":\"Fix async KB pipeline\",\"prompt\":\"Implement code changes (write code, not just research) to finish the remaining critical async bugs in this repo.\\n\\nContext:\\n- Repo path: D:\\\\Code\\\\Py...",
+  "error": "Cannot create agent worktree: not in a git repository and no WorktreeCreate hooks are configured. Configure WorktreeCreate/WorktreeRemove hooks in settings.json to use worktree isolation with other VCS systems.",
+  "timestamp": "2026-03-05T08:32:23.476Z",
+  "retry_count": 1
+}
