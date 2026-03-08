@@ -1,7 +1,7 @@
 <script lang="ts" setup>
-import Knowledge from "./components/Knowledge.vue";
+import ChatWorkspace from "@/components/ChatWorkspace/index.vue"
 </script>
 
 <template>
-    <component :is="Knowledge" />
+  <ChatWorkspace variant="knowledge" />
 </template>

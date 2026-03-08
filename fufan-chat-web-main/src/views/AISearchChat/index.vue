@@ -1,7 +1,7 @@
 <script lang="ts" setup>
-import Chat from "./components/Chat.vue"
+import ChatWorkspace from "@/components/ChatWorkspace/index.vue"
 </script>
 
 <template>
-  <component :is="Chat" />
+  <ChatWorkspace variant="search" />
 </template>
