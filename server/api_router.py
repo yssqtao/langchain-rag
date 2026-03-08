@@ -31,7 +31,7 @@ def create_app(run_mode: str = None):
     mount_app_routes(app)
 
     # 挂载 Vue 构建的前端静态文件夹
-    app.mount("/", StaticFiles(directory="static/dist"), name="static")
+    app.mount("/", StaticFiles(directory="static/dist", html=True), name="static")
     return app
 
 

@@ -82,16 +82,18 @@ def get_ChatOpenAI(
     :param kwargs:
     :return: ChatOpenAI 实例
     """
-    # 首先，你要判断当前加载的是哪个模型
     config = get_model_worker_config(model_name)
     ChatOpenAI._get_encoding_model = MinxChatOpenAI.get_encoding_model
     request_model_name = config.get("model_name", model_name)
+    api_base = config.get("api_base_url")
+    if not api_base and config.get("online_api"):
+        raise ValueError(f"在线模型 {model_name} 缺少 api_base_url 配置")
     model = ChatOpenAI(
         streaming=streaming,
         verbose=verbose,
         callbacks=callbacks,
         openai_api_key=config.get("api_key", "EMPTY"),
-        openai_api_base=config.get("api_base_url", fschat_openai_api_address()),
+        openai_api_base=api_base or fschat_openai_api_address(),
         model_name=request_model_name,
         temperature=temperature,
         max_tokens=max_tokens,
@@ -243,11 +245,9 @@ def get_httpx_client(
     helper to get httpx client with default proxies that bypass local addesses.
     '''
     default_proxies = {
-        # do not use proxy for locahost
         "all://127.0.0.1": None,
         "all://localhost": None,
     }
-    # do not use proxy for user deployed fastchat servers
     for x in [
         fschat_controller_address(),
         fschat_model_worker_address(),
@@ -256,8 +256,6 @@ def get_httpx_client(
         host = ":".join(x.split(":")[:2])
         default_proxies.update({host: None})
 
-    # get proxies from system envionrent
-    # proxy not str empty string, None, False, 0, [] or {}
     default_proxies.update({
         "http://": (os.environ.get("http_proxy")
                     if os.environ.get("http_proxy") and len(os.environ.get("http_proxy").strip())
@@ -271,26 +269,29 @@ def get_httpx_client(
     })
     for host in os.environ.get("no_proxy", "").split(","):
         if host := host.strip():
-            # default_proxies.update({host: None}) # Origin code
-            default_proxies.update({'all://' + host: None})  # PR 1838 fix, if not add 'all://', httpx will raise error
+            default_proxies.update({"all://" + host: None})
 
-    # merge default proxies with user provided proxies
     if isinstance(proxies, str):
         proxies = {"all://": proxies}
-
     if isinstance(proxies, dict):
         default_proxies.update(proxies)
 
-    # construct Client
-    kwargs.update(timeout=timeout, proxies=default_proxies)
+    mounts = {}
+    for key, value in default_proxies.items():
+        if value is None:
+            continue
+        if key in ["http://", "https://", "all://"]:
+            mounts[key] = httpx.HTTPTransport(proxy=value)
+    kwargs.update(timeout=timeout)
+    if mounts:
+        kwargs.update(mounts=mounts)
 
     if log_verbose:
         logger.info(f'{get_httpx_client.__class__.__name__}:kwargs: {kwargs}')
 
     if use_async:
         return httpx.AsyncClient(**kwargs)
-    else:
-        return httpx.Client(**kwargs)
+    return httpx.Client(**kwargs)
 
 
 def get_model_path(model_name: str, type: str = None) -> Optional[str]:
