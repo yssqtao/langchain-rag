@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { nextTick, reactive, ref } from "vue"
-import { Edit, Plus, Delete, CloseBold } from "@element-plus/icons-vue"
+import { Edit, Delete } from "@element-plus/icons-vue"
 import { ElMessage, ElMessageBox } from "element-plus"
 import type * as Users from "@/api/users/types/users"
-import { conversationsApi, deleteConversationById, updateConversationName } from "@/api/conversations"
-import { useUserStore } from "@/store/modules/user"
+import { deleteConversationById, updateConversationName } from "@/api/conversations"
 import { useChatHistoryStore } from "@/store/modules/chatHistory"
 import { useChatStore } from "@/store/modules/chat"
 
-const userStore = useUserStore()
 const chatHistoryStore = useChatHistoryStore()
 const chatStore = useChatStore()
 const historyListRef = ref<HTMLDivElement | null>(null)
@@ -32,18 +30,6 @@ function scrollTop() {
   })
 }
 
-async function onCreateNewChat() {
-  const res = await conversationsApi({
-    user_id: userStore.token,
-    name: "新对话",
-    chat_type: chatStore.chat_type
-  })
-  await chatHistoryStore.getConversations()
-  chatStore.onSelectConversation(res.id)
-  chatStore.getChatHistory()
-  scrollTop()
-}
-
 async function onDeleteChatHistory(id: string) {
   await deleteConversationById(id)
   await chatHistoryStore.getConversations()
@@ -51,6 +37,7 @@ async function onDeleteChatHistory(id: string) {
   if (chatStore.conversation_id === id) {
     chatStore.onSelectConversation()
   }
+  scrollTop()
 }
 
 function onConfirmDeleteChatHistory(id: string) {
@@ -83,21 +70,11 @@ async function onSaveChatTitle() {
 </script>
 
 <template>
-  <aside class="history-panel">
-    <header class="history-header">
-      <div>
-        <span class="history-kicker">Conversation Stack</span>
-        <h2>历史对话</h2>
-      </div>
-      <button type="button" class="icon-button" @click="chatHistoryStore.setShowHistory(!chatHistoryStore.show_history)">
-        <el-icon><CloseBold /></el-icon>
-      </button>
-    </header>
-
-    <button type="button" class="new-chat-button" @click="onCreateNewChat">
-      <el-icon><Plus /></el-icon>
-      <span>新建对话</span>
-    </button>
+  <section class="history-panel">
+    <div class="history-head">
+      <span>Chats</span>
+      <small>{{ chatHistoryStore.conversations.length }}</small>
+    </div>
 
     <div ref="historyListRef" class="history-list">
       <button
@@ -112,7 +89,7 @@ async function onSaveChatTitle() {
       >
         <div class="history-copy">
           <strong>{{ item.name }}</strong>
-          <span>{{ item.create_time || "刚刚创建" }}</span>
+          <span>{{ item.create_time || '刚刚创建' }}</span>
         </div>
         <div class="history-actions" :class="{ visible: hoverId === item.id }" @click.stop>
           <el-button type="primary" link :icon="Edit" @click="onOpenEditChatTitleDialog(item)" />
@@ -128,103 +105,52 @@ async function onSaveChatTitle() {
         <el-button type="primary" @click="onSaveChatTitle">确认</el-button>
       </template>
     </el-dialog>
-  </aside>
+  </section>
 </template>
 
 <style scoped lang="scss">
 .history-panel {
-  min-width: 0;
-  padding: 18px;
-  border-radius: 30px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  background: linear-gradient(180deg, rgb(15 29 32 / 96%), rgb(11 23 26 / 96%));
-  border: 1px solid rgb(255 255 255 / 8%);
-  box-shadow: 0 24px 60px rgb(8 16 18 / 24%);
-}
-
-.history-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  color: #f6eee3;
-}
-
-.history-kicker {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: #f0c7aa;
-}
-
-.history-header h2 {
-  margin: 10px 0 0;
-  font-family: "Palatino Linotype", "Book Antiqua", "STSong", serif;
-  font-size: 28px;
-  line-height: 1;
-}
-
-.icon-button,
-.new-chat-button,
-.history-item {
-  font: inherit;
-}
-
-.icon-button {
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 14px;
-  background: rgb(255 255 255 / 6%);
-  color: #f6eee3;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.new-chat-button {
-  height: 48px;
-  border: 0;
-  border-radius: 18px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 10px;
-  cursor: pointer;
-  color: #fff;
-  background: linear-gradient(135deg, #da7d4f, #a9482f);
+  padding-top: 8px;
+}
+
+.history-head {
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--chat-text-soft);
+  font-size: 12px;
 }
 
 .history-list {
   min-height: 0;
   overflow: auto;
   display: grid;
-  gap: 10px;
+  gap: 6px;
 }
 
 .history-item {
   width: 100%;
-  padding: 14px;
-  border: 1px solid transparent;
-  border-radius: 20px;
+  padding: 10px;
+  border: 0;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   text-align: left;
   cursor: pointer;
-  color: #f6eee3;
-  background: rgb(255 255 255 / 4%);
+  color: var(--chat-text);
+  background: transparent;
 }
 
 .history-item:hover,
 .history-item.active {
-  background: rgb(255 255 255 / 8%);
-  border-color: rgb(240 199 170 / 14%);
+  background: var(--chat-panel-soft);
 }
 
 .history-copy {
@@ -240,15 +166,20 @@ async function onSaveChatTitle() {
   text-overflow: ellipsis;
 }
 
+.history-copy strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+
 .history-copy span {
-  font-size: 12px;
-  color: rgb(246 238 227 / 54%);
+  font-size: 11px;
+  color: var(--chat-text-faint);
 }
 
 .history-actions {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 150ms ease;
+  transition: opacity 160ms ease;
 }
 
 .history-actions.visible {

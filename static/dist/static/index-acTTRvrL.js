@@ -1,0 +1,1 @@
+import{C as o}from"./index-WOQQrSTh.js";import{d as t,G as r,o as a}from"./vue-Bo09k2p-.js";import"./chatHistory-B73KyDfL.js";import"./index-DnA65nPQ.js";import"./element-BYSPHjuB.js";import"./vxe-R-Mb2qks.js";const d=t({__name:"index",setup(e){return(p,m)=>(a(),r(o,{variant:"chat"}))}});export{d as default};

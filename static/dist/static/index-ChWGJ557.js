@@ -1,0 +1,1 @@
+import{C as o}from"./index-WOQQrSTh.js";import{d as r,G as t,o as e}from"./vue-Bo09k2p-.js";import"./chatHistory-B73KyDfL.js";import"./index-DnA65nPQ.js";import"./element-BYSPHjuB.js";import"./vxe-R-Mb2qks.js";const d=r({__name:"index",setup(a){return(p,m)=>(e(),t(o,{variant:"search"}))}});export{d as default};

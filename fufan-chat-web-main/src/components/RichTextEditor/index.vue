@@ -74,23 +74,53 @@ onMounted(() => {
  .quill-editor-ref {
     height: fit-content;
     border-radius: var(--el-border-radius-base);
-    overflow-y: auto;
-    background-color: var(--el-bg-color);
+    overflow: hidden;
+    background-color: transparent;
 
     :deep(.ql-container.ql-snow) {
         border: 1px solid var(--el-border-color-light);
-        border-radius: 16px;
+        border-radius: 18px;
+        background: transparent;
     }
 
     :deep(.ql-editor) {
         min-height: 104px;
-        padding: 14px 16px;
-        line-height: 1.6;
+        padding: 16px 18px;
+        line-height: 1.7;
     }
 
     :deep(.ql-editor.ql-blank::before) {
         color: var(--el-text-color-placeholder);
         font-style: normal;
+    }
+}
+
+.chat-composer {
+    background-color: transparent;
+
+    :deep(.ql-container.ql-snow) {
+        border: none;
+        border-radius: 0;
+        background: transparent;
+    }
+
+    :deep(.ql-editor) {
+        min-height: 72px;
+        padding: 14px 20px;
+        line-height: 1.6;
+        color: var(--composer-text, inherit);
+        font-family: var(--app-ui-font);
+        font-weight: 500;
+    }
+
+    :deep(.ql-editor.ql-blank::before) {
+        left: 20px;
+        right: 20px;
+        color: var(--composer-placeholder, rgb(255 255 255 / 62%)) !important;
+        opacity: 1;
+        font-style: normal;
+        font-family: var(--app-ui-font);
+        font-weight: 500;
     }
 }
 

@@ -1,170 +1,20 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="/favicon.png" />
-    <link rel="stylesheet" href="/app.css" />
-    <title>Langchain RAG Console</title>
+    <link rel="stylesheet" href="/app-loading.css" />
+    <title>Fufan Chat</title>
+    <script type="module" crossorigin src="/static/index-DnA65nPQ.js"></script>
+    <link rel="modulepreload" crossorigin href="/static/vue-Bo09k2p-.js">
+    <link rel="modulepreload" crossorigin href="/static/element-BYSPHjuB.js">
+    <link rel="modulepreload" crossorigin href="/static/vxe-R-Mb2qks.js">
+    <link rel="stylesheet" crossorigin href="/static/index-ChBypXyK.css">
   </head>
   <body>
-    <div class="shell">
-      <aside class="sidebar">
-        <div class="brand">
-          <div class="brand-mark">R</div>
-          <div>
-            <div class="brand-title">Langchain RAG Console</div>
-            <div class="brand-subtitle">FastAPI · RAG · Streaming</div>
-          </div>
-        </div>
-
-        <section class="panel stack-sm">
-          <div class="panel-header">
-            <h2>账户</h2>
-            <span id="auth-state" class="badge muted">未登录</span>
-          </div>
-          <label>
-            <span>用户名</span>
-            <input id="username" type="text" placeholder="输入用户名" autocomplete="username" />
-          </label>
-          <label>
-            <span>密码</span>
-            <input id="password" type="password" placeholder="输入密码" autocomplete="current-password" />
-          </label>
-          <div class="row gap-sm">
-            <button id="login-btn" class="btn primary">登录</button>
-            <button id="register-btn" class="btn secondary">注册</button>
-          </div>
-          <div id="auth-summary" class="hint">登录后可创建会话、拉取知识库并保存历史。</div>
-        </section>
-
-        <section class="panel stack-sm">
-          <div class="panel-header">
-            <h2>会话配置</h2>
-            <button id="refresh-btn" class="btn ghost small">刷新</button>
-          </div>
-          <label>
-            <span>模式</span>
-            <select id="mode">
-              <option value="chat">通用对话</option>
-              <option value="knowledge_base_chat">知识库问答</option>
-              <option value="search_engine_chat">联网检索</option>
-              <option value="recommend_chat">推荐对话</option>
-              <option value="agent_chat">Agent 对话</option>
-            </select>
-          </label>
-          <label>
-            <span>模型名</span>
-            <input id="model-name" type="text" value="qwen-plus" placeholder="例如 qwen-plus" />
-          </label>
-          <label>
-            <span>知识库名</span>
-            <input id="kb-name" type="text" placeholder="knowledge_base_chat / search_engine_chat 使用" />
-          </label>
-          <label>
-            <span>会话标题</span>
-            <input id="conversation-name" type="text" placeholder="默认 new_chat" />
-          </label>
-          <div class="row gap-sm">
-            <button id="new-conversation-btn" class="btn primary">新建会话</button>
-            <button id="models-btn" class="btn ghost">模型列表</button>
-          </div>
-          <div id="mode-hint" class="hint">当前默认调用 /api/chat。</div>
-        </section>
-
-        <section class="panel stack-sm grow">
-          <div class="panel-header">
-            <h2>历史会话</h2>
-            <span id="conversation-count" class="badge">0</span>
-          </div>
-          <div id="conversation-list" class="conversation-list empty-state">暂无会话</div>
-        </section>
-      </aside>
-
-      <main class="main">
-        <section class="hero panel">
-          <div>
-            <div class="eyebrow">最小侵入式前端</div>
-            <h1>一个可直接挂在当前 FastAPI 上的 RAG 控制台</h1>
-            <p>
-              支持登录 / 注册、会话管理、POST 流式聊天、知识库问答、联网检索与 Agent 事件展示。
-            </p>
-          </div>
-          <div class="hero-meta">
-            <div class="metric">
-              <span>当前用户</span>
-              <strong id="current-user">未登录</strong>
-            </div>
-            <div class="metric">
-              <span>当前会话</span>
-              <strong id="current-conversation">未选择</strong>
-            </div>
-            <div class="metric">
-              <span>流式状态</span>
-              <strong id="stream-state">空闲</strong>
-            </div>
-          </div>
-        </section>
-
-        <section class="workspace">
-          <div class="chat-column panel">
-            <div class="panel-header">
-              <h2>对话区</h2>
-              <div class="row gap-sm">
-                <button id="clear-output-btn" class="btn ghost small">清空输出</button>
-                <button id="load-messages-btn" class="btn ghost small">加载历史</button>
-              </div>
-            </div>
-            <div id="chat-log" class="chat-log"></div>
-            <form id="composer" class="composer">
-              <label class="sr-only" for="prompt">消息输入</label>
-              <textarea id="prompt" rows="4" placeholder="输入你的问题，例如：总结这个知识库的核心内容"></textarea>
-              <div class="composer-actions">
-                <div id="request-tip" class="hint">支持 POST 流式响应解析。</div>
-                <div class="row gap-sm">
-                  <button id="stop-btn" type="button" class="btn ghost">中止</button>
-                  <button id="send-btn" type="submit" class="btn primary">发送</button>
-                </div>
-              </div>
-            </form>
-          </div>
-
-          <div class="side-column">
-            <section class="panel stack-sm">
-              <div class="panel-header">
-                <h2>知识库 / 检索结果</h2>
-                <span class="badge muted">docs</span>
-              </div>
-              <div id="docs-panel" class="aux-panel empty-state">暂无文档引用</div>
-            </section>
-
-            <section class="panel stack-sm">
-              <div class="panel-header">
-                <h2>辅助事件</h2>
-                <span class="badge muted">tools/search</span>
-              </div>
-              <div id="meta-panel" class="aux-panel empty-state">暂无辅助输出</div>
-            </section>
-
-            <section class="panel stack-sm">
-              <div class="panel-header">
-                <h2>系统消息</h2>
-                <span class="badge muted">status</span>
-              </div>
-              <div id="status-panel" class="status-panel">等待操作。</div>
-            </section>
-          </div>
-        </section>
-      </main>
+    <div id="app">
+      <div id="app-loading"></div>
     </div>
-
-    <template id="message-template">
-      <article class="message">
-        <div class="message-role"></div>
-        <div class="message-body"></div>
-      </article>
-    </template>
-
-    <script type="module" src="/app.js"></script>
   </body>
 </html>

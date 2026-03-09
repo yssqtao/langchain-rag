@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 from typing import List
 
@@ -31,7 +32,11 @@ def create_app(run_mode: str = None):
     mount_app_routes(app)
 
     # 挂载 Vue 构建的前端静态文件夹
-    app.mount("/", StaticFiles(directory="static/dist", html=True), name="static")
+    root = Path(__file__).resolve().parents[1]
+    dist = root / "fufan-chat-web-main" / "dist"
+    if not dist.exists():
+        dist = root / "static" / "dist"
+    app.mount("/", StaticFiles(directory=str(dist), html=True), name="static")
     return app
 
 

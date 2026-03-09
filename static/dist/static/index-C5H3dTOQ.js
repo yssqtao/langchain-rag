@@ -1,0 +1,1 @@
+import{C as o}from"./index-WOQQrSTh.js";import{d as e,G as r,o as t}from"./vue-Bo09k2p-.js";import"./chatHistory-B73KyDfL.js";import"./index-DnA65nPQ.js";import"./element-BYSPHjuB.js";import"./vxe-R-Mb2qks.js";const f=e({__name:"index",setup(a){return(p,n)=>(t(),r(o,{variant:"knowledge"}))}});export{f as default};
